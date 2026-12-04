@@ -135,6 +135,12 @@ DSH 内建的「归档」（archive）只做一件事：把会话 id 加进 `arc
 
 ## 安装
 
+> **支持的 DSH 版本**：`>=0.2.1-rc.5 <0.4.0`（0.3.5 起下限从 `0.2.2-rc.1` 放宽到 `0.2.1-rc.5`）。
+> 放宽前逐条核对了 0.2.1-rc.5 的内置宿主：`archiveSession(id, {stopActivity})`、`workspace/session-activity`、
+> `sessionPersistence.list()/stat().location.path`、`storageDomain.table().entries()`、`sessions.get/flush`、
+> `connection.admit()`、`webServer.register({kind:'exact'})`、客户端槽 `sidebar.workspaces.session.menu.item` /
+> `shell.overlay` 全部存在且签名一致。低于 0.2.1-rc.5 的宿主没有验证过，装前请自行确认。
+
 ### 方式一：git 依赖（推荐）
 
 在 DSH 插件安装里把 spec 填成：
