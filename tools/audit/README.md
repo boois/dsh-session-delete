@@ -128,6 +128,7 @@ docs/审计报告-dsh-delete-sessions-0.2.2.md IDENTICAL
 
 - pnpm 返回 `exitCode 0` / `Packages: +1`，插件管理器却报 `application=failed` + `error.code="ambiguous-install"`（pnpm 的变更行没点出包名时就这样，`changed:false`）。实测内容**确实已更新**（上表 9/9 一致）。别只看那个字段，用这支脚本量一遍更可靠。
 - 同一个 spec 偶尔会在 `spec-host` 阶段报 `dsh: connection to github.com timed out after 5000ms`（`exitCode 1`，5 秒超时偏紧）。重试同一条 spec 即可，无需换渠道。
+- **2026-12-13 实测**：本机到 github 的 SSH 隧道（`~/.ssh/config` 的 `47.76.69.204:2222`）超时，HTTPS 直连被重置；唯一可用通道是本机 v2rayN 的 socks5（`127.0.0.1:10801`）。因此 git push 与 tarball 抓取都要显式带代理：`git -c http.proxy=socks5://127.0.0.1:10801 -c url."https://github.com/".insteadOf="git@github.com:" push fork <branch>`。插件管理器的 `install_bundle` 走 `spec-host` 探测（5 秒超时、不走代理），隧道不通时会 `timed out after 5000ms` —— 此时改用「`curl` 取 codeload tarball + 手动装入 node_modules + 补 `package.json` 依赖与 bundle 行 + `cordis.patch.yml` insert 行」的流程，文件一致性仍用 `compare-lf-hash.ps1` 对仓库校验。
 
 ## 复现顺序
 
