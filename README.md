@@ -123,6 +123,21 @@ DSH 内建的「归档」（archive）只做一件事：把会话 id 加进 `arc
 
 **对你的场景**：`session-b0daef3d…` 的 2 个子会话（`bb88afd7…`、`c611096b…`，各约 100 KB）在确认框里会显示「将连带删除 2 个子代理子会话」。兜底判据已对真实磁盘预演验证：可枚举 53 个会话、准确命中这 2 个。
 
+## 0.3.6 修了什么
+
+**现象**：宿主升到 0.3.0-rc.1 后，确认框报「未完成：cannot get property "connection.authentication" without inject」。
+
+**根因**：宿主 `connection.admit()` 改为委托新服务 `connection.authentication`
+（`dsh-client-connection/lib/index.js:378,422`）。Cordis 的属性代理只让**声明进 inject 的服务**可见：
+`ctx.inject(deps, cb)` 会建一个子 fiber 并把 `deps` 记进它的 inject（`@deepseek-ai/cordis/lib/index.js:1872-1878`），
+resolve 时 `locate()` 检查 `name in fiber.inject`（`:1093`），不在就抛 `cannot get property "…" without inject`（`:1114`）。
+插件此前只注入 `webServer`，`admit()` 执行时委托属性不可见，一调用就抛 —— 确认框把这条内部报错直接显示了出来。
+
+**修法**：路由注册把 `connection` 一起声明进 inject（`['webServer','connection']`），
+在同一个子 fiber 里读 `fullCtx.connection`；处理器仍用 `currentCtx` 调用（0.3.1 的自愈语义不变，
+`currentCtx` 同样经 `resolve()` 委托）。另把「未注入」类错误翻成可操作话术（重启/升级提示），
+不再把内核报错摆到界面上。自检加一条回归：注入缺 `connection` 时路由不注册且不抛。
+
 ## 明确不覆盖的残留（隐私边界）
 
 「删除会话」删的是会话日志与投影缓存这一条链，**下面这些它删不掉**，请自行处理，也别把插件文案理解成覆盖它们：
@@ -136,6 +151,9 @@ DSH 内建的「归档」（archive）只做一件事：把会话 id 加进 `arc
 ## 安装
 
 > **支持的 DSH 版本**：`>=0.2.1-rc.5 <0.4.0`（0.3.5 起下限从 `0.2.2-rc.1` 放宽到 `0.2.1-rc.5`）。
+> 0.3.6 起同时兼容 **0.3.x 宿主**：`connection.admit()` 改为委托新服务
+> `connection.authentication`，插件的路由注册因此把 `connection` 一起声明进 inject
+> （见下面「0.3.6 修了什么」）。
 > 放宽前逐条核对了 0.2.1-rc.5 的内置宿主：`archiveSession(id, {stopActivity})`、`workspace/session-activity`、
 > `sessionPersistence.list()/stat().location.path`、`storageDomain.table().entries()`、`sessions.get/flush`、
 > `connection.admit()`、`webServer.register({kind:'exact'})`、客户端槽 `sidebar.workspaces.session.menu.item` /

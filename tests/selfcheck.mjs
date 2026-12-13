@@ -153,8 +153,13 @@ const makeServer = () => {
 const makeApplyCtx = (server, log) => {
   const cleanups = [];
   const ctx = { fiber: { runtime: {} }, logger: { warn: (m) => log.push(m), debug: () => {} }, get: () => undefined };
-  const web = { webServer: server, logger: ctx.logger, effect: (fn) => { cleanups.push(fn()); } };
-  ctx.inject = (_deps, callback) => callback(web);
+  // 0.3.6：路由注册在 `['webServer','connection']` 注入的子 fiber 上 ——
+  // `connection.admit()` 依赖 `connection.authentication` 属性（宿主
+  // `dsh-client-connection/lib/index.js:422`），子 fiber 必须声明过才可见。
+  const web = { webServer: server, connection: { admit: () => ({ peer: { principal: { kind: 'owner' } } }) }, logger: ctx.logger, effect: (fn) => { cleanups.push(fn()); } };
+  // 0.3.6：inject 的依赖里同时声明 webServer 与 connection（admit 委托的属性
+  // 只有声明过才可见）；缺 connection 时回调不执行，模拟「未注入」现场。
+  ctx.inject = (deps, callback) => { if (deps.includes('connection')) callback(web); };
   return { ctx, cleanups };
 };
 
@@ -166,6 +171,18 @@ check('apply 注册 plan + delete 两条 exact 路由', [...server.routes.keys()
 check('apply 把 disposer 交回 effect（0.3.0 漏了这一步）', typeof applied.cleanups[0], 'function');
 applied.cleanups[0]();
 check('插件卸载后两条路由随 fiber 下线', server.routes.size, 0);
+
+// 0.3.6 回归：注入依赖里缺 connection 时，路由注册回调不执行（模拟未注入现场），
+// apply 不许抛 —— 旧版本在 admit 执行时才炸，确认框只能拿到 without inject。
+server = makeServer();
+{
+  const cleanups = [];
+  const noConnCtx = { fiber: { runtime: {} }, logger: { warn: () => {}, debug: () => {} }, get: () => undefined };
+  // 依赖表里没有 connection（0.3.5 的形态）→ 回调不执行
+  noConnCtx.inject = (deps, callback) => { if (deps.includes('webServer') && !deps.includes('connection')) callback({ webServer: server, logger: noConnCtx.logger, effect: (fn) => { cleanups.push(fn()); } }); };
+  apply(noConnCtx);
+  check('注入缺 connection 时路由不注册且不抛', server.routes.size, 0);
+}
 
 // 上一代遗留路由占位：apply 不许抛，只 warn（否则重载后整个插件再也注册不上）
 log = [];
